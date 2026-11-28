@@ -1,0 +1,6 @@
+{
+  "name": "استوديو التصميم",
+  "description": "استوديو متكامل لتصميم ملفات HTML والمواقع وعروض PPT/PPTX والبوسترات والإعلانات وتصديرها.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

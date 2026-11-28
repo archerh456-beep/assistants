@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "DesignProject": {
+      "title": "DesignProject",
+      "description": "A user-authored design project supporting HTML websites, PPT/PPTX presentations, posters, and ads.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner Firebase UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["HTML_WEB", "PRESENTATION", "POSTER", "AD"],
+          "description": "Design project type"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["PORTRAIT_3_4", "SQUARE_1_1", "STORY_9_16", "WIDESCREEN_16_9"],
+          "description": "Canvas aspect ratio"
+        },
+        "backgroundColorHex": {
+          "type": "string",
+          "description": "Primary background hex color"
+        },
+        "accentColorHex": {
+          "type": "string",
+          "description": "Primary accent hex color"
+        },
+        "htmlContent": {
+          "type": "string",
+          "description": "HTML and CSS source code for HTML/website projects"
+        },
+        "slides": {
+          "type": "array",
+          "description": "Presentation slides list for PPT/PPTX projects"
+        },
+        "elements": {
+          "type": "array",
+          "description": "Visual canvas elements list for posters, ads, and layout blocks"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "aspectRatio",
+        "backgroundColorHex",
+        "accentColorHex",
+        "htmlContent",
+        "slides",
+        "elements",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/DesignProject"
+      },
+      "description": "User-owned design projects collection isolated by owner UID."
+    }
+  }
+}
