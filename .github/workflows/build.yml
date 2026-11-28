@@ -37,7 +37,15 @@ jobs:
             echo "::notice::GEMINI_API_KEY is not configured; building without the optional Gemini key."
           fi
 
+      - name: Restore persistent debug keystore
+        id: debug-keystore-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Generate debug keystore
+        if: steps.debug-keystore-cache.outputs.cache-hit != 'true'
         run: |
           keytool -genkeypair -v \
             -keystore debug.keystore \
@@ -48,6 +56,20 @@ jobs:
             -keysize 2048 \
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Save persistent debug keystore
+        if: steps.debug-keystore-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: android-debug-keystore-v1
+
+      - name: Print debug signing certificate SHA-1
+        run: |
+          keytool -list -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey | grep -Ei 'SHA1:|SHA-1:'
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
