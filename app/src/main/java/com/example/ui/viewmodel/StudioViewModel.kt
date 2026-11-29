@@ -79,16 +79,41 @@ class StudioViewModel(
             viewModelScope.launch {
                 runCatching {
                     val cloudProjects = remoteRepository.observeProjects(currentUserId).first()
-                    val localIds = repository.observeLocalProjects(currentUserId)
+                    val unmatchedLocalProjects = repository.observeLocalProjects(currentUserId)
                         .first()
-                        .mapTo(mutableSetOf()) { it.id }
+                        .toMutableList()
 
-                    cloudProjects
-                        .filter { it.id.isNotBlank() && it.id !in localIds }
-                        .forEach { project ->
-                            repository.saveProjectLocally(project, currentUserId)
-                            repository.markProjectSynced(project.id, currentUserId)
+                    cloudProjects.filter { it.id.isNotBlank() }.forEach { cloudProject ->
+                        val existingIndex = unmatchedLocalProjects.indexOfFirst {
+                            it.id == cloudProject.id
                         }
+                        if (existingIndex >= 0) {
+                            unmatchedLocalProjects.removeAt(existingIndex)
+                            return@forEach
+                        }
+
+                        // Migrate legacy rows whose local UUID differed from the
+                        // Firestore document ID. Match only identical content so
+                        // locally edited/unsynced work is never overwritten.
+                        val legacyIndex = unmatchedLocalProjects.indexOfFirst { local ->
+                            local.title == cloudProject.title &&
+                                local.category == cloudProject.category &&
+                                local.aspectRatio == cloudProject.aspectRatio &&
+                                local.backgroundColorHex == cloudProject.backgroundColorHex &&
+                                local.accentColorHex == cloudProject.accentColorHex &&
+                                local.htmlContent == cloudProject.htmlContent &&
+                                local.slides == cloudProject.slides &&
+                                local.elements == cloudProject.elements
+                        }
+
+                        repository.saveProjectLocally(cloudProject, currentUserId)
+                        repository.markProjectSynced(cloudProject.id, currentUserId)
+
+                        if (legacyIndex >= 0) {
+                            val legacyProject = unmatchedLocalProjects.removeAt(legacyIndex)
+                            repository.deleteProjectLocally(legacyProject.id, currentUserId)
+                        }
+                    }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
                     Log.w(TAG, "Could not restore cloud projects to local storage", error)
