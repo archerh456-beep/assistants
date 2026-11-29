@@ -17,7 +17,9 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.Html
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
@@ -439,46 +441,46 @@ $extraElementsXml
      * يدعم الاتجاه RTL والخطوط العربية المضمّنة.
      */
     fun buildPdfDocumentBytes(context: Context, project: DesignProject): ByteArray {
-        val ratio = project.aspectRatioEnum
-        val pageWidth = ratio.exportWidthPx
-        val pageHeight = ratio.exportHeightPx
-
+        val pageWidth = project.aspectRatioEnum.exportWidthPx
+        val pageHeight = project.aspectRatioEnum.exportHeightPx
         val document = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-        val page = document.startPage(pageInfo)
-        val canvas = page.canvas
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = parseColorSafe(project.backgroundColorHex, Color.parseColor("#131624"))
-        }
-        canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
-
-        // تحميل الخط العربي
+        val output = ByteArrayOutputStream()
+        val backgroundColor = parseColorSafe(project.backgroundColorHex, Color.parseColor("#131624"))
         val arabicTypeface = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT
 
-        project.elements.forEach { el ->
-            drawElementOnCanvasForPdf(context, canvas, pageWidth, pageHeight, el, arabicTypeface)
-        }
-
-        if (project.categoryEnum == ProjectCategory.PRESENTATION && project.slides.isNotEmpty()) {
-            project.slides.forEachIndexed { idx, slide ->
-                if (idx > 0) {
-                    val newPageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, idx + 1).create()
-                    val newPage = document.startPage(newPageInfo)
-                    val newCanvas = newPage.canvas
-                    newCanvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
-                    drawSlideOnCanvas(context, newCanvas, pageWidth, pageHeight, slide, arabicTypeface)
-                    document.finishPage(newPage)
-                } else {
-                    drawSlideOnCanvas(context, canvas, pageWidth, pageHeight, slide, arabicTypeface)
+        try {
+            if (project.categoryEnum == ProjectCategory.PRESENTATION && project.slides.isNotEmpty()) {
+                // Every slide is rendered on its own page using page-relative coordinates.
+                project.slides.forEachIndexed { index, slide ->
+                    val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
+                    val page = document.startPage(pageInfo)
+                    drawSlideOnCanvas(context, page.canvas, pageWidth, pageHeight, slide, arabicTypeface)
+                    document.finishPage(page)
                 }
-            }
-        }
+            } else {
+                val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+                val page = document.startPage(pageInfo)
+                val canvas = page.canvas
+                val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
+                canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), backgroundPaint)
 
-        val output = ByteArrayOutputStream()
-        document.writeTo(output)
-        document.close()
-        return output.toByteArray()
+                if (project.categoryEnum == ProjectCategory.HTML_WEB && project.htmlContent.isNotBlank()) {
+                    drawHtmlTextOnPdf(canvas, pageWidth, pageHeight, project.htmlContent, arabicTypeface)
+                } else {
+                    project.elements.forEach { element ->
+                        drawElementOnCanvasForPdf(
+                            context, canvas, pageWidth, pageHeight, element, arabicTypeface
+                        )
+                    }
+                }
+                document.finishPage(page)
+            }
+
+            document.writeTo(output)
+            return output.toByteArray()
+        } finally {
+            document.close()
+        }
     }
 
     private fun drawSlideOnCanvas(
@@ -489,52 +491,111 @@ $extraElementsXml
         slide: SlideData,
         baseTypeface: Typeface,
     ) {
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.bgHex, Color.parseColor("#131624"))
         }
-        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), bgPaint)
+        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), backgroundPaint)
 
-        // شريط التمييز العلوي
+        val margin = canvasWidth * 0.06f
         val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
         }
-        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), 140000f, accentPaint)
+        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight * 0.13f, accentPaint)
 
-        // العنوان
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
-            textSize = 48f
-            this.typeface = Typeface.create(baseTypeface, Typeface.BOLD)
-        }
-        canvas.drawText(slide.title, 762000f, 1100000f, titlePaint)
-
-        //العرض الفرعي
-        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.textColorHex, Color.parseColor("#F8FAFC"))
-            textSize = 28f
-            this.typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
+            textSize = canvasHeight * 0.055f
+            typeface = Typeface.create(baseTypeface, Typeface.BOLD)
         }
-        canvas.drawText(slide.subtitle, 762000f, 1450000f, subPaint)
+        drawPdfTextBlock(
+            canvas, slide.title, margin, canvasHeight * 0.19f,
+            canvasWidth - margin * 2f, titlePaint, Layout.Alignment.ALIGN_OPPOSITE
+        )
 
-        // النص الرئيسي
+        val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
+            textSize = canvasHeight * 0.034f
+            typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
+        }
+        drawPdfTextBlock(
+            canvas, slide.subtitle, margin, canvasHeight * 0.30f,
+            canvasWidth - margin * 2f, subtitlePaint, Layout.Alignment.ALIGN_OPPOSITE
+        )
+
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.textColorHex, Color.parseColor("#F8FAFC"))
-            textSize = 22f
-            typeface = Typeface.create(typeface, Typeface.NORMAL)
+            textSize = canvasHeight * 0.025f
+            typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
         }
-        val bodyLayout = StaticLayout.Builder
-            .obtain(slide.body, 0, slide.body.length, bodyPaint, (canvasWidth - 1524000).coerceAtLeast(200).toInt())
-            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+        drawPdfTextBlock(
+            canvas, slide.body, margin, canvasHeight * 0.41f,
+            canvasWidth - margin * 2f, bodyPaint, Layout.Alignment.ALIGN_OPPOSITE
+        )
+
+        slide.elements.forEach { element ->
+            drawElementOnCanvasForPdf(context, canvas, canvasWidth, canvasHeight, element, baseTypeface)
+        }
+    }
+
+    private fun drawPdfTextBlock(
+        canvas: Canvas,
+        text: String,
+        left: Float,
+        top: Float,
+        width: Float,
+        paint: TextPaint,
+        alignment: Layout.Alignment,
+    ) {
+        if (text.isBlank()) return
+        val textLayout = StaticLayout.Builder
+            .obtain(text, 0, text.length, paint, width.roundToInt().coerceAtLeast(1))
+            .setAlignment(alignment)
+            .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
             .build()
-        canvas.translate(762000f, 1800000f)
-        bodyLayout.draw(canvas)
-        canvas.translate(-762000f, -1800000f)
+        canvas.save()
+        canvas.translate(left, top)
+        textLayout.draw(canvas)
+        canvas.restore()
+    }
 
-        // العناصر
-        slide.elements.forEach { el ->
-            drawElementOnCanvasForPdf(context, canvas, canvasWidth, canvasHeight, el, baseTypeface)
+    private fun drawHtmlTextOnPdf(
+        canvas: Canvas,
+        pageWidth: Int,
+        pageHeight: Int,
+        html: String,
+        baseTypeface: Typeface,
+    ) {
+        val plainText = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
+            .toString()
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+            .ifBlank { "لا يحتوي مستند HTML على نص قابل للتصدير." }
+        val margin = (pageWidth * 0.07f).roundToInt()
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.DKGRAY
+            textSize = (pageHeight * 0.022f).coerceAtLeast(18f)
+            typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
         }
+        val layout = StaticLayout.Builder
+            .obtain(plainText, 0, plainText.length, textPaint, (pageWidth - margin * 2).coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .build()
+
+        // Keep the HTML text within the PDF page; the HTML source remains available
+        // through the dedicated HTML export for the original visual layout.
+        val contentTop = (pageHeight * 0.08f).roundToInt()
+        val contentHeight = (pageHeight * 0.84f).roundToInt()
+        canvas.save()
+        canvas.clipRect(
+            margin.toFloat(), contentTop.toFloat(),
+            (pageWidth - margin).toFloat(), (contentTop + contentHeight).toFloat()
+        )
+        canvas.translate(margin.toFloat(), contentTop.toFloat())
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawElementOnCanvasForPdf(

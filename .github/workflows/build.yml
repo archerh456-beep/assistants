@@ -71,6 +71,12 @@ jobs:
             -storepass android \
             -alias androiddebugkey | grep -Ei 'SHA1:|SHA-1:'
 
+      - name: Run persistence and PDF regression tests
+        run: |
+          gradle testDebugUnitTest --no-daemon \
+            --tests 'com.example.data.local.LocalProjectEntityRoundTripTest' \
+            --tests 'com.example.export.PdfExportTest'
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 

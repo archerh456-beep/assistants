@@ -118,7 +118,11 @@ class DesignProjectRepository(
     suspend fun createProject(project: DesignProject): Result<String> {
         return try {
             val uid = requireUserId()
-            val docRef = projectsCollection(uid).document()
+            // Keep the Firestore document ID identical to the ID already assigned
+            // by LocalProjectRepository. Otherwise navigation opens a different ID
+            // than the one stored in Room and the editor reports "project not found".
+            val documentId = project.id.ifBlank { java.util.UUID.randomUUID().toString() }
+            val docRef = projectsCollection(uid).document(documentId)
             val payload = mapOf(
                 "userId" to uid,
                 "title" to project.title.ifBlank { "مشروع تصميم جديد" }.take(120),

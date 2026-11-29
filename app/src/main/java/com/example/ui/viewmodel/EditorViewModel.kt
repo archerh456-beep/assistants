@@ -82,7 +82,29 @@ class EditorViewModel(
                 }
                 .collect { project ->
                     if (project == null) {
-                        _projectState.value = UiState.Error("المشروع غير موجود أو تم حذفه.")
+                        // Older builds could create different local and Firestore IDs.
+                        // Recover the cloud copy when the local row is missing.
+                        val remoteResult = if (isGuest) null else remoteRepository?.getProject(projectId)
+                        val recoveredProject = remoteResult?.getOrNull()
+                        if (recoveredProject != null) {
+                            runCatching {
+                                repository.saveProjectLocally(recoveredProject, currentUserId)
+                                repository.markProjectSynced(recoveredProject.id, currentUserId)
+                            }.onFailure { error ->
+                                Log.w(TAG, "Could not cache recovered cloud project", error)
+                            }
+                            initialLoaded = true
+                            _projectState.value = UiState.Success(recoveredProject)
+                            if (_selectedElementId.value == null && recoveredProject.elements.isNotEmpty()) {
+                                _selectedElementId.value = recoveredProject.elements.lastOrNull()?.id
+                            }
+                            _syncStatus.value = "تم استرداد المشروع من السحابة"
+                        } else {
+                            _projectState.value = UiState.Error(
+                                remoteResult?.exceptionOrNull()?.localizedMessage
+                                    ?: "المشروع غير موجود محلياً أو في السحابة."
+                            )
+                        }
                     } else if (!initialLoaded || !_hasUnsavedChanges.value) {
                         initialLoaded = true
                         _projectState.value = UiState.Success(project)
