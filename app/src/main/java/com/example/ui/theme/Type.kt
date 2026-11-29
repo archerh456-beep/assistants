@@ -16,18 +16,18 @@ val CairoFontFamily = FontFamily(
 )
 
 val TajawalFontFamily = FontFamily(
-    Font(R.font.tajawal, FontWeight.Normal),
-    Font(R.font.tajawal, FontWeight.Bold),
+    Font(R.font.tajawal_regular, FontWeight.Normal),
+    Font(R.font.tajawal_bold, FontWeight.Bold),
 )
 
 val AlmaraiFontFamily = FontFamily(
-    Font(R.font.almarai, FontWeight.Normal),
-    Font(R.font.almarai, FontWeight.Bold),
+    Font(R.font.almarai_regular, FontWeight.Normal),
+    Font(R.font.almarai_bold, FontWeight.Bold),
 )
 
 val AmiriFontFamily = FontFamily(
-    Font(R.font.amiri, FontWeight.Normal),
-    Font(R.font.amiri, FontWeight.Bold),
+    Font(R.font.amiri_regular, FontWeight.Normal),
+    Font(R.font.amiri_bold, FontWeight.Bold),
 )
 
 val SpaceGroteskFontFamily = FontFamily(

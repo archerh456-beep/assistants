@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.data.model.DesignProject
 import com.google.firebase.Timestamp
+import java.util.Date
 
 @Entity(tableName = "local_projects")
 data class LocalProjectEntity(
@@ -76,8 +77,8 @@ data class LocalProjectEntity(
                 htmlContent = entity.htmlContent,
                 slides = emptyList(),
                 elements = emptyList(),
-                createdAt = Timestamp(entity.createdAt, 0),
-                updatedAt = Timestamp(entity.updatedAt, 0),
+                createdAt = Timestamp(Date(entity.createdAt)),
+                updatedAt = Timestamp(Date(entity.updatedAt)),
             )
         }
 
