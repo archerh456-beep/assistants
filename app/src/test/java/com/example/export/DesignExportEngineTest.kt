@@ -76,7 +76,7 @@ class DesignExportEngineTest {
     }
 
     @Test
-    fun buildPptCompatibleBytes_containsPowerPointHeadersAndSlides() {
+    fun buildPptxArchiveBytes_containsSlideTitleInOpenXml() {
         val project = DesignProject(
             title = "عرض كلاسيكي",
             category = ProjectCategory.PRESENTATION.firestoreValue,
@@ -84,9 +84,16 @@ class DesignExportEngineTest {
                 SlideData(slideId = "s1", title = "عنوان", subtitle = "فرعي", body = "محتوى")
             ),
         )
-        val htmlPpt = String(DesignExportEngine.buildPptCompatibleBytes(project), Charsets.UTF_8)
-        assertTrue(htmlPpt.contains("PowerPoint.Slide"))
-        assertTrue(htmlPpt.contains("عنوان"))
+        val entries = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(DesignExportEngine.buildPptxArchiveBytes(project))).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entries[entry.name] = String(zis.readBytes(), Charsets.UTF_8)
+                entry = zis.nextEntry
+            }
+        }
+        assertTrue(entries.containsKey("ppt/slides/slide1.xml"))
+        assertTrue(entries.getValue("ppt/slides/slide1.xml").contains("عنوان"))
     }
 
     @Test
