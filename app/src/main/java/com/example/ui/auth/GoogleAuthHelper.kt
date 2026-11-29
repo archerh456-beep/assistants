@@ -59,7 +59,7 @@ object GoogleAuthHelper {
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                     val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                    Firebase.auth.signInWithCredential(authCredential).await()
+                    FirebaseAuth.getInstance().signInWithCredential(authCredential).await()
                     onAuthSuccess()
                 } else {
                     onUnauthenticated()
@@ -98,7 +98,7 @@ object GoogleAuthHelper {
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                     val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                    Firebase.auth.signInWithCredential(authCredential).await()
+                    FirebaseAuth.getInstance().signInWithCredential(authCredential).await()
                     onAuthSuccess()
                 } else {
                     onAuthError("نوع بيانات الاعتماد غير متوقع.")
@@ -125,7 +125,7 @@ object GoogleAuthHelper {
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to clear credential state: ${e.message}")
                 } finally {
-                    Firebase.auth.signOut()
+                    FirebaseAuth.getInstance().signOut()
                     onSignOutComplete()
                 }
             }

@@ -92,7 +92,7 @@ class LocalProjectRepository(
             return Result.failure(error)
         }
 
-        if (remoteRepository != null && Firebase.auth.currentUser != null) {
+        if (remoteRepository != null && FirebaseAuth.getInstance().currentUser != null) {
             val result = remoteRepository.updateProject(project)
             result.onSuccess { markProjectSynced(project.id, userId) }
             return result
@@ -114,7 +114,7 @@ class LocalProjectRepository(
             return Result.failure(error)
         }
 
-        if (remoteRepository != null && Firebase.auth.currentUser != null) {
+        if (remoteRepository != null && FirebaseAuth.getInstance().currentUser != null) {
             val result = remoteRepository.createProject(localProject)
             result.onSuccess { markProjectSynced(localProject.id, uid) }
             return result
