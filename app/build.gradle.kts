@@ -49,13 +49,13 @@ android {
       isShrinkResources = true
       isDebuggable = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      manifestPlaceholders = [allowBackup: "false"]
+      manifestPlaceholders["allowBackup"] = "false"
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
       signingConfig = signingConfigs.getByName("debugConfig")
       isDebuggable = true
-      manifestPlaceholders = [allowBackup: "true"]
+      manifestPlaceholders["allowBackup"] = "true"
     }
   }
 
