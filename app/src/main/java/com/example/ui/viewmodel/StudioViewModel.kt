@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -70,6 +71,31 @@ class StudioViewModel(
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
 
     val templates: List<DesignTemplate> = DesignTemplates.allTemplates()
+
+    init {
+        // Rehydrate Room from Firestore after reinstall, database loss, or older
+        // builds that stored different local and Firestore document IDs.
+        if (!isGuest && remoteRepository != null) {
+            viewModelScope.launch {
+                runCatching {
+                    val cloudProjects = remoteRepository.observeProjects(currentUserId).first()
+                    val localIds = repository.observeLocalProjects(currentUserId)
+                        .first()
+                        .mapTo(mutableSetOf()) { it.id }
+
+                    cloudProjects
+                        .filter { it.id.isNotBlank() && it.id !in localIds }
+                        .forEach { project ->
+                            repository.saveProjectLocally(project, currentUserId)
+                            repository.markProjectSynced(project.id, currentUserId)
+                        }
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    Log.w(TAG, "Could not restore cloud projects to local storage", error)
+                }
+            }
+        }
+    }
 
     fun selectCategory(category: ProjectCategory?) {
         _selectedCategory.value = category

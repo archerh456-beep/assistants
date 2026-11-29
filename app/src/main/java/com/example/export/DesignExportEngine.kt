@@ -446,7 +446,7 @@ $extraElementsXml
         val document = PdfDocument()
         val output = ByteArrayOutputStream()
         val backgroundColor = parseColorSafe(project.backgroundColorHex, Color.parseColor("#131624"))
-        val arabicTypeface = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT
+        val arabicTypeface = ResourcesCompat.getFont(context, R.font.almarai_regular) ?: Typeface.DEFAULT
 
         try {
             if (project.categoryEnum == ProjectCategory.PRESENTATION && project.slides.isNotEmpty()) {
@@ -840,7 +840,7 @@ $extraElementsXml
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
 
-        val customTypeface = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT
+        val customTypeface = ResourcesCompat.getFont(context, R.font.almarai_regular) ?: Typeface.DEFAULT
 
         project.elements.forEach { el ->
             drawElementOnCanvas(context, canvas, width, height, el, customTypeface)
