@@ -15,6 +15,21 @@ val CairoFontFamily = FontFamily(
     Font(R.font.cairo, FontWeight.Bold),
 )
 
+val TajawalFontFamily = FontFamily(
+    Font(R.font.tajawal, FontWeight.Normal),
+    Font(R.font.tajawal, FontWeight.Bold),
+)
+
+val AlmaraiFontFamily = FontFamily(
+    Font(R.font.almarai, FontWeight.Normal),
+    Font(R.font.almarai, FontWeight.Bold),
+)
+
+val AmiriFontFamily = FontFamily(
+    Font(R.font.amiri, FontWeight.Normal),
+    Font(R.font.amiri, FontWeight.Bold),
+)
+
 val SpaceGroteskFontFamily = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
     Font(R.font.space_grotesk, FontWeight.Medium),

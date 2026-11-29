@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.LocalProjectRepository
 import com.example.data.model.CanvasAspectRatio
 import com.example.data.model.CanvasElementData
 import com.example.data.model.DesignProject
@@ -19,13 +20,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 class EditorViewModel(
-    private val repository: DesignProjectRepository,
+    private val repository: LocalProjectRepository,
     private val currentUserId: String,
     private val projectId: String,
+    private val isGuest: Boolean = false,
+    private val remoteRepository: DesignProjectRepository? = null,
 ) : ViewModel() {
 
     private val _projectState = MutableStateFlow<UiState<DesignProject>>(UiState.Loading)
@@ -46,6 +51,9 @@ class EditorViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
+    private val _syncStatus = MutableStateFlow<String>("محدث محلياً")
+    val syncStatus: StateFlow<String> = _syncStatus.asStateFlow()
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
@@ -57,10 +65,11 @@ class EditorViewModel(
     val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
     private var initialLoaded = false
+    private var autoSaveJob: kotlinx.coroutines.Job? = null
 
     init {
         viewModelScope.launch {
-            repository.observeProject(currentUserId, projectId)
+            repository.observeLocalProject(projectId, currentUserId)
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -79,8 +88,23 @@ class EditorViewModel(
                         if (_selectedElementId.value == null && project.elements.isNotEmpty()) {
                             _selectedElementId.value = project.elements.lastOrNull()?.id
                         }
+                        _syncStatus.value = if (isGuest) "محفوظ محلياً (وضع ضيف)" else "محدث"
                     }
                 }
+        }
+
+        startAutoSave()
+    }
+
+    private fun startAutoSave() {
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            while (isActive) {
+                delay(30000) // الحفظ التلقائي كل 30 ثانية
+                if (_hasUnsavedChanges.value) {
+                    saveProject(auto = true)
+                }
+            }
         }
     }
 
@@ -98,6 +122,8 @@ class EditorViewModel(
         }
         _projectState.value = UiState.Success(transform(current))
         _hasUnsavedChanges.value = true
+        _syncStatus.value = "يتم الحفظ..."
+        repository.markProjectDirty(projectId, currentUserId)
     }
 
     fun undo() {
@@ -346,6 +372,28 @@ class EditorViewModel(
         }
     }
 
+    fun addGalleryImage(imageUri: android.net.Uri) {
+        val proj = currentProject() ?: return
+        val id = java.util.UUID.randomUUID().toString()
+        val newEl = CanvasElementData(
+            id = id,
+            type = ElementType.IMAGE_ART.value,
+            text = "",
+            assetKey = imageUri.toString(),
+            xFraction = 0.10,
+            yFraction = 0.10,
+            widthFraction = 0.80,
+            heightFraction = 0.40,
+            cornerRadiusDp = 16.0,
+            opacity = 1.0,
+        )
+        mutateProject { project ->
+            project.copy(elements = project.elements + newEl)
+        }
+        _selectedElementId.value = newEl.id
+        _statusBanner.value = "تمت إضافة الصورة من المعرض"
+    }
+
     // --- Presentation (PPT / PPTX) Operations ---
 
     fun selectSlide(index: Int) {
@@ -571,20 +619,40 @@ class EditorViewModel(
         }
     }
 
-    fun saveProject() {
+    fun saveProject(auto: Boolean = false) {
         val project = currentProject() ?: return
         if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            val result = repository.updateProject(project)
+            val result = repository.saveProject(project, currentUserId)
             _isSaving.value = false
             result.onSuccess {
                 _hasUnsavedChanges.value = false
-                _statusBanner.value = "تم حفظ المشروع في السحابة"
+                if (auto) {
+                    _syncStatus.value = "تم الحفظ التلقائي"
+                } else {
+                    _statusBanner.value = if (isGuest) "تم الحفظ محلياً (وضع ضيف)" else "تم الحفظ في السحابة"
+                }
+                _syncStatus.value = "محدث"
             }.onFailure { err ->
-                _statusBanner.value = err.localizedMessage ?: "تعذر الحفظ"
+                val friendlyMsg = when {
+                    err.message?.contains("network", ignoreCase = true) == true ->
+                        "لا يوجد اتصال بالإنترنت. سيتم الحفظ محلياً ومزامنتك لاحقاً."
+                    err.message?.contains("permission", ignoreCase = true) == true ->
+                        "لا يمكنك الوصول لهذا المشروع. تأكد من تسجيل الدخول."
+                    err.message?.contains("quota", ignoreCase = true) == true ->
+                        "تم تجاوز حد التخزين المسموح. حاول حذف مشاريع قديمة."
+                    else -> "تعذر الحفظ: ${err.localizedMessage ?: "سبب غير معروف"}"
+                }
+                _statusBanner.value = friendlyMsg
+                _syncStatus.value = "خطأ في الحفظ"
             }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        autoSaveJob?.cancel()
     }
 
     private companion object {

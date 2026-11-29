@@ -102,6 +102,7 @@ import com.example.ui.viewmodel.UiState
 fun HomeScreen(
     viewModel: StudioViewModel,
     userEmail: String?,
+    isGuest: Boolean = false,
     onOpenProject: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -174,16 +175,18 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                GoogleAuthHelper.signOut(credentialManager, scope)
-                            },
-                            modifier = Modifier.testTag("sign_out_button"),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = "تسجيل الخروج",
-                            )
+                        if (!isGuest) {
+                            IconButton(
+                                onClick = {
+                                    GoogleAuthHelper.signOut(credentialManager, scope)
+                                },
+                                modifier = Modifier.testTag("sign_out_button"),
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = "تسجيل الخروج",
+                                )
+                            }
                         }
                     },
                 )

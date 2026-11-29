@@ -12,7 +12,9 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.CancellationSignal
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -41,7 +43,7 @@ enum class ExportFormat(
 ) {
     HTML("html", "text/html", "ملف ويب HTML"),
     PPTX("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "عرض PowerPoint (.pptx)"),
-    PPT("ppt", "application/vnd.ms-powerpoint", "عرض PowerPoint (.ppt)"),
+    PDF("pdf", "application/pdf", "ملف PDF"),
     PNG("png", "image/png", "صورة عالية الدقة PNG"),
     JPG("jpg", "image/jpeg", "صورة خفيفة JPEG"),
 }
@@ -68,7 +70,7 @@ object DesignExportEngine {
         return when (format) {
             ExportFormat.HTML -> buildHtmlDocument(project).toByteArray(Charsets.UTF_8)
             ExportFormat.PPTX -> buildPptxArchiveBytes(project)
-            ExportFormat.PPT -> buildPptCompatibleBytes(project)
+            ExportFormat.PDF -> buildPdfDocumentBytes(context, project)
             ExportFormat.PNG -> renderPosterBitmapBytes(context, project, Bitmap.CompressFormat.PNG, 100)
             ExportFormat.JPG -> renderPosterBitmapBytes(context, project, Bitmap.CompressFormat.JPEG, 92)
         }
@@ -432,49 +434,319 @@ $extraElementsXml
         return baos.toByteArray()
     }
 
-    fun buildPptCompatibleBytes(project: DesignProject): ByteArray {
-        val slides = project.slides.ifEmpty {
-            listOf(
-                SlideData(
-                    slideId = "s1",
-                    title = project.title.ifBlank { "عرض تقديمي" },
-                    subtitle = "تم التصدير بصيغة PPT",
-                    body = project.elements.joinToString("\n") { it.text },
-                    bgHex = project.backgroundColorHex,
-                    accentHex = project.accentColorHex,
-                )
-            )
-        }
-        val sections = slides.mapIndexed { idx, s ->
-            val extra = s.elements.joinToString("") { el ->
-                """<div style="margin-top:8px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.08);font-size:12pt;">${escapeHtml(el.text.ifBlank { el.type })} ${escapeHtml(el.assetKey)}</div>"""
-            }
-            """
-            <div class="slide" style="page-break-after:always;background:${escapeHtml(s.bgHex)};color:${escapeHtml(s.textColorHex)};padding:48px;border-top:8px solid ${escapeHtml(s.accentHex)};margin-bottom:24px;">
-              <div style="font-size:12pt;color:${escapeHtml(s.accentHex)};margin-bottom:8px;">شريحة ${idx + 1}</div>
-              <h1 style="font-size:28pt;color:${escapeHtml(s.accentHex)};margin:0 0 12px;">${escapeHtml(s.title)}</h1>
-              <h3 style="font-size:16pt;margin:0 0 20px;">${escapeHtml(s.subtitle)}</h3>
-              <p style="font-size:14pt;line-height:1.7;">${escapeHtml(s.body).replace("\n", "<br/>")}</p>
-              $extra
-            </div>
-            """.trimIndent()
-        }.joinToString("\n")
+    /**
+     * يولّد مستند PDF من المشروع باستخدام Android PdfDocument API.
+     * يدعم الاتجاه RTL والخطوط العربية المضمّنة.
+     */
+    fun buildPdfDocumentBytes(context: Context, project: DesignProject): ByteArray {
+        val ratio = project.aspectRatioEnum
+        val pageWidth = ratio.exportWidthPx
+        val pageHeight = ratio.exportHeightPx
 
-        val html = """<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:p="urn:schemas-microsoft-com:office:powerpoint" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<meta name="ProgId" content="PowerPoint.Slide">
-<title>${escapeHtml(project.title)}</title>
-<style>
-  @page { size: 13.333in 7.5in; margin: 0; }
-  body { margin: 0; font-family: Arial, sans-serif; }
-</style>
-</head>
-<body>
-$sections
-</body>
-</html>"""
-        return html.toByteArray(Charsets.UTF_8)
+        val document = PdfDocument()
+        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+        val page = document.startPage(pageInfo)
+        val canvas = page.canvas
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(project.backgroundColorHex, Color.parseColor("#131624"))
+        }
+        canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
+
+        // تحميل الخط العربي
+        val arabicTypeface = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT
+
+        project.elements.forEach { el ->
+            drawElementOnCanvasForPdf(canvas, pageWidth, pageHeight, el, arabicTypeface)
+        }
+
+        if (project.categoryEnum == ProjectCategory.PRESENTATION && project.slides.isNotEmpty()) {
+            project.slides.forEachIndexed { idx, slide ->
+                if (idx > 0) {
+                    val newPageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, idx + 1).create()
+                    val newPage = document.startPage(newPageInfo)
+                    val newCanvas = newPage.canvas
+                    newCanvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
+                    drawSlideOnCanvas(newCanvas, pageWidth, pageHeight, slide, arabicTypeface)
+                    document.finishPage(newPage)
+                } else {
+                    drawSlideOnCanvas(canvas, pageWidth, pageHeight, slide, arabicTypeface)
+                }
+            }
+        }
+
+        val output = ByteArrayOutputStream()
+        document.writeTo(output)
+        document.close()
+        return output.toByteArray()
+    }
+
+    private fun drawSlideOnCanvas(
+        canvas: Canvas,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        slide: SlideData,
+        typeface: Typeface,
+    ) {
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.bgHex, Color.parseColor("#131624"))
+        }
+        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), bgPaint)
+
+        // شريط التمييز العلوي
+        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
+        }
+        canvas.drawRect(0f, 0f, canvasWidth.toFloat(), 140000f, accentPaint)
+
+        // العنوان
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
+            textSize = 48f
+            typeface = Typeface.create(typeface, Typeface.BOLD)
+        }
+        canvas.drawText(slide.title, 762000f, 1100000f, titlePaint)
+
+        //العرض الفرعي
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.textColorHex, Color.parseColor("#F8FAFC"))
+            textSize = 28f
+            typeface = Typeface.create(typeface, Typeface.NORMAL)
+        }
+        canvas.drawText(slide.subtitle, 762000f, 1450000f, subPaint)
+
+        // النص الرئيسي
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColorSafe(slide.textColorHex, Color.parseColor("#F8FAFC"))
+            textSize = 22f
+            typeface = Typeface.create(typeface, Typeface.NORMAL)
+        }
+        val bodyLayout = StaticLayout.Builder
+            .obtain(slide.body, 0, slide.body.length, bodyPaint, (canvasWidth - 1524000).coerceAtLeast(200).toInt())
+            .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+            .setIncludePad(false)
+            .build()
+        canvas.translate(762000f, 1800000f)
+        bodyLayout.draw(canvas)
+        canvas.translate(-762000f, -1800000f)
+
+        // العناصر
+        slide.elements.forEach { el ->
+            drawElementOnCanvasForPdf(canvas, canvasWidth, canvasHeight, el, typeface)
+        }
+    }
+
+    private fun drawElementOnCanvasForPdf(
+        canvas: Canvas,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        el: CanvasElementData,
+        baseTypeface: Typeface,
+    ) {
+        val left = (el.xFraction * canvasWidth).toFloat()
+        val top = (el.yFraction * canvasHeight).toFloat()
+        val boxW = (el.widthFraction * canvasWidth).toFloat().coerceAtLeast(40f)
+        val boxH = (el.heightFraction * canvasHeight).toFloat().coerceAtLeast(30f)
+        val rect = RectF(left, top, left + boxW, top + boxH)
+        val alphaInt = (el.opacity.coerceIn(0.0, 1.0) * 255).roundToInt()
+        val scaleFactor = canvasWidth / 360f
+
+        canvas.save()
+        if (el.rotationDeg != 0.0) {
+            canvas.rotate(el.rotationDeg.toFloat(), rect.centerX(), rect.centerY())
+        }
+
+        when (ElementType.fromString(el.type)) {
+            ElementType.SHAPE_CIRCLE -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.bgColorHex, Color.parseColor("#22D3EE"))
+                    alpha = alphaInt
+                }
+                canvas.drawOval(rect, p)
+            }
+            ElementType.SHAPE_PILL -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.bgColorHex, Color.parseColor("#FF5A5F"))
+                    alpha = alphaInt
+                }
+                val r = minOf(boxW, boxH) / 2f
+                canvas.drawRoundRect(rect, r, r, p)
+            }
+            ElementType.SHAPE_TRIANGLE -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.bgColorHex, Color.parseColor("#FBBF24"))
+                    alpha = alphaInt
+                }
+                val path = Path().apply {
+                    moveTo(rect.centerX(), rect.top)
+                    lineTo(rect.right, rect.bottom)
+                    lineTo(rect.left, rect.bottom)
+                    close()
+                }
+                canvas.drawPath(path, p)
+            }
+            ElementType.SHAPE_DIAMOND -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.bgColorHex, Color.parseColor("#A78BFA"))
+                    alpha = alphaInt
+                }
+                val path = Path().apply {
+                    moveTo(rect.centerX(), rect.top)
+                    lineTo(rect.right, rect.centerY())
+                    lineTo(rect.centerX(), rect.bottom)
+                    lineTo(rect.left, rect.centerY())
+                    close()
+                }
+                canvas.drawPath(path, p)
+            }
+            ElementType.SHAPE_STAR -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.bgColorHex, Color.parseColor("#FBBF24"))
+                    alpha = alphaInt
+                }
+                val cx = rect.centerX()
+                val cy = rect.centerY()
+                val outerR = minOf(boxW, boxH) / 2f
+                val innerR = outerR * 0.42f
+                val path = Path()
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) outerR else innerR
+                    val rad = Math.toRadians((i * 36.0) - 90.0)
+                    val px = (cx + r * cos(rad)).toFloat()
+                    val py = (cy + r * sin(rad)).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                canvas.drawPath(path, p)
+            }
+            ElementType.ICON -> {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = parseColorSafe(el.colorHex, Color.parseColor("#22D3EE"))
+                    alpha = alphaInt
+                    style = Paint.Style.STROKE
+                    strokeWidth = 6f * scaleFactor
+                }
+                val r = minOf(boxW, boxH) * 0.36f
+                canvas.drawCircle(rect.centerX(), rect.centerY(), r, p)
+            }
+            ElementType.IMAGE_ART -> {
+                val resId = ReusableAssetCatalog.drawableResForKey(el.assetKey)
+                val artBitmap = BitmapFactory.decodeResource(context.resources, resId)
+                if (artBitmap != null) {
+                    val clipPath = Path().apply {
+                        val r = (el.cornerRadiusDp * scaleFactor).toFloat()
+                        addRoundRect(rect, r, r, Path.Direction.CW)
+                    }
+                    canvas.clipPath(clipPath)
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = alphaInt }
+                    canvas.drawBitmap(artBitmap, null, rect, p)
+                    artBitmap.recycle()
+                }
+            }
+            ElementType.CHART_BAR -> {
+                drawChartCardBackground(canvas, rect, el, scaleFactor, alphaInt)
+                val pts = ReusableAssetCatalog.parseChartData(el.assetKey)
+                val maxV = pts.maxOf { it.value }.coerceAtLeast(1f)
+                val pad = 16f * scaleFactor
+                val titleOffset = if (el.text.isNotBlank()) 24f * scaleFactor else 0f
+                val chartRect = RectF(rect.left + pad, rect.top + pad + titleOffset, rect.right - pad, rect.bottom - pad)
+                val slotW = chartRect.width() / pts.size.coerceAtLeast(1)
+                pts.forEachIndexed { idx, pt ->
+                    val barH = (pt.value / maxV) * chartRect.height()
+                    val barLeft = chartRect.left + idx * slotW + slotW * 0.18f
+                    val barRight = chartRect.left + (idx + 1) * slotW - slotW * 0.18f
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = chartColorsInt[idx % chartColorsInt.size]
+                        alpha = alphaInt
+                    }
+                    canvas.drawRoundRect(
+                        RectF(barLeft, chartRect.bottom - barH, barRight, chartRect.bottom),
+                        6f * scaleFactor, 6f * scaleFactor, p
+                    )
+                }
+                drawChartTitle(canvas, rect, el, baseTypeface, scaleFactor)
+            }
+            ElementType.CHART_PIE -> {
+                drawChartCardBackground(canvas, rect, el, scaleFactor, alphaInt)
+                val pts = ReusableAssetCatalog.parseChartData(el.assetKey)
+                val total = pts.sumOf { it.value.toDouble() }.toFloat().coerceAtLeast(1f)
+                val pad = 18f * scaleFactor
+                val d = minOf(rect.width(), rect.height()) - pad * 2.5f
+                val pieRect = RectF(rect.centerX() - d / 2f, rect.centerY() - d / 2f + 8f * scaleFactor, rect.centerX() + d / 2f, rect.centerY() + d / 2f + 8f * scaleFactor)
+                var angle = -90f
+                pts.forEachIndexed { idx, pt ->
+                    val sweep = (pt.value / total) * 360f
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = chartColorsInt[idx % chartColorsInt.size]
+                        alpha = alphaInt
+                    }
+                    canvas.drawArc(pieRect, angle, sweep, true, p)
+                    angle += sweep
+                }
+                drawChartTitle(canvas, rect, el, baseTypeface, scaleFactor)
+            }
+            ElementType.CHART_LINE -> {
+                drawChartCardBackground(canvas, rect, el, scaleFactor, alphaInt)
+                val pts = ReusableAssetCatalog.parseChartData(el.assetKey)
+                val maxV = pts.maxOf { it.value }.coerceAtLeast(1f)
+                val pad = 18f * scaleFactor
+                val chartRect = RectF(rect.left + pad, rect.top + pad + 20f * scaleFactor, rect.right - pad, rect.bottom - pad)
+                if (pts.size >= 2) {
+                    val step = chartRect.width() / (pts.size - 1)
+                    val path = Path()
+                    pts.forEachIndexed { i, pt ->
+                        val px = chartRect.left + i * step
+                        val py = chartRect.bottom - (pt.value / maxV) * chartRect.height()
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = parseColorSafe(el.colorHex, Color.parseColor("#10B981"))
+                        style = Paint.Style.STROKE
+                        strokeWidth = 4f * scaleFactor
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                    canvas.drawPath(path, stroke)
+                }
+                drawChartTitle(canvas, rect, el, baseTypeface, scaleFactor)
+            }
+            else -> {
+                val bgColor = parseColorSafe(el.bgColorHex, Color.TRANSPARENT)
+                if (bgColor != Color.TRANSPARENT) {
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = bgColor
+                        alpha = alphaInt
+                    }
+                    val radiusPx = (el.cornerRadiusDp * scaleFactor).toFloat()
+                    canvas.drawRoundRect(rect, radiusPx, radiusPx, bgPaint)
+                }
+
+                if (el.text.isNotBlank()) {
+                    val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = parseColorSafe(el.colorHex, Color.WHITE)
+                        alpha = alphaInt
+                        textSize = (el.fontSizeSp * scaleFactor).toFloat()
+                        typeface = Typeface.create(baseTypeface, if (el.bold) Typeface.BOLD else Typeface.NORMAL)
+                    }
+                    val align = when (el.alignment) {
+                        "START" -> Layout.Alignment.ALIGN_NORMAL
+                        "END" -> Layout.Alignment.ALIGN_OPPOSITE
+                        else -> Layout.Alignment.ALIGN_CENTER
+                    }
+                    val pad = (12f * scaleFactor).roundToInt()
+                    val textWidth = (boxW - pad * 2).roundToInt().coerceAtLeast(20)
+                    val layout = StaticLayout.Builder
+                        .obtain(el.text, 0, el.text.length, textPaint, textWidth)
+                        .setAlignment(align)
+                        .setIncludePad(false)
+                        .build()
+
+                    val dy = top + ((boxH - layout.height) / 2f).coerceAtLeast(pad.toFloat())
+                    canvas.translate(left + pad, dy)
+                    layout.draw(canvas)
+                }
+            }
+        }
+        canvas.restore()
     }
 
     fun renderPosterBitmapBytes(

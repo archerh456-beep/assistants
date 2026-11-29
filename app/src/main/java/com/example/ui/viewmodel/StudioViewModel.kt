@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.LocalProjectRepository
 import com.example.data.model.CanvasAspectRatio
 import com.example.data.model.CanvasElementData
 import com.example.data.model.DesignProject
@@ -32,12 +33,14 @@ sealed interface UiState<out T> {
 }
 
 class StudioViewModel(
-    private val repository: DesignProjectRepository,
+    private val repository: LocalProjectRepository,
     private val currentUserId: String,
+    private val isGuest: Boolean = false,
+    private val remoteRepository: DesignProjectRepository? = null,
 ) : ViewModel() {
 
     val projectsState: StateFlow<UiState<List<DesignProject>>> =
-        repository.observeProjects(currentUserId)
+        repository.observeLocalProjects(currentUserId)
             .map<List<DesignProject>, UiState<List<DesignProject>>> { UiState.Success(it) }
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
@@ -88,12 +91,18 @@ class StudioViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val project = template.buildProject()
-            val result = repository.createProject(project)
+            val result = repository.createProject(project, currentUserId)
             _isBusy.value = false
             result.onSuccess { newId ->
                 onCreated(newId)
             }.onFailure { err ->
-                _actionMessage.value = err.localizedMessage ?: "فشل إنشاء المشروع"
+                _actionMessage.value = when {
+                    err.message?.contains("network", ignoreCase = true) == true ->
+                        "لا يوجد اتصال بالإنترنت. سيتم الإنشاء محلياً."
+                    err.message?.contains("permission", ignoreCase = true) == true ->
+                        "لا يمكنك إنشاء مشاريع في هذه الحالة. تأكد من تسجيل الدخول."
+                    else -> err.localizedMessage ?: "فشل إنشاء المشروع"
+                }
             }
         }
     }
@@ -218,12 +227,18 @@ class StudioViewModel(
                     ),
                 )
             }
-            val result = repository.createProject(project)
+            val result = repository.createProject(project, currentUserId)
             _isBusy.value = false
             result.onSuccess { newId ->
                 onCreated(newId)
             }.onFailure { err ->
-                _actionMessage.value = err.localizedMessage ?: "تعذر إنشاء المشروع"
+                _actionMessage.value = when {
+                    err.message?.contains("network", ignoreCase = true) == true ->
+                        "لا يوجد اتصال بالإنترنت. سيتم الإنشاء محلياً."
+                    err.message?.contains("permission", ignoreCase = true) == true ->
+                        "لا يمكنك إنشاء مشاريع في هذه الحالة. تأكد من تسجيل الدخول."
+                    else -> err.localizedMessage ?: "تعذر إنشاء المشروع"
+                }
             }
         }
     }
@@ -236,7 +251,7 @@ class StudioViewModel(
                 createdAt = null,
                 updatedAt = null,
             )
-            repository.createProject(copy)
+            repository.createProject(copy, currentUserId)
                 .onSuccess { _actionMessage.value = "تمت مضاعفة المشروع بنجاح" }
                 .onFailure { _actionMessage.value = it.localizedMessage ?: "تعذر النسخ" }
         }
@@ -244,7 +259,8 @@ class StudioViewModel(
 
     fun deleteProject(projectId: String) {
         viewModelScope.launch {
-            repository.deleteProject(projectId)
+            repository.deleteProjectLocally(projectId, currentUserId)
+            remoteRepository?.deleteProject(projectId)
                 .onSuccess { _actionMessage.value = "تم حذف المشروع" }
                 .onFailure { _actionMessage.value = it.localizedMessage ?: "تعذر الحذف" }
         }

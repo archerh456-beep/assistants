@@ -1,8 +1,11 @@
 package com.example.ui.editor
 
 import android.annotation.SuppressLint
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.net.Uri
+import kotlin.text.Regex
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -755,7 +758,35 @@ private fun LiveHtmlWebViewSurface(
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        webViewClient = WebViewClient()
+                        settings.allowFileAccess = false
+                        settings.allowFileAccessFromFileURLs = false
+                        settings.allowUniversalAccessFromFileURLs = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                val url = request?.url?.toString() ?: ""
+                                val uri = Uri.parse(url)
+                                val scheme = uri.scheme
+                                // السماح فقط بـ http/https على نطاقات موثوقة أو الروابط الداخلية (#, mailto, tel)
+                                when (scheme) {
+                                    "http", "https" -> {
+                                        val host = uri.host ?: ""
+                                        // نطاقات موثوقة فقط
+                                        val trustedHosts = listOf("localhost", "127.0.0.1")
+                                        if (host in trustedHosts || host.endsWith(".googleapis.com") || host.endsWith(".gstatic.com")) {
+                                            return false
+                                        }
+                                        // حظر الروابط الخارجية الأخرى
+                                        return true
+                                    }
+                                    "mailto", "tel", "sms" -> {
+                                        // السماح بفتح النوايا الخارجية للأغراض التواصل
+                                        return false
+                                    }
+                                    else -> return true
+                                }
+                            }
+                        }
                         webViewRef = this
                     }
                 },
@@ -763,9 +794,10 @@ private fun LiveHtmlWebViewSurface(
                     webViewRef = webView
                     if (htmlContent != lastLoadedHtml) {
                         lastLoadedHtml = htmlContent
+                        val safeHtml = sanitizeHtml(htmlContent)
                         webView.loadDataWithBaseURL(
                             null,
-                            htmlContent,
+                            safeHtml,
                             "text/html",
                             "UTF-8",
                             null,
@@ -872,4 +904,31 @@ private fun HtmlCodeTextField(
             )
         }
     }
+}
+
+/**
+ * يزيل الأكواد الخطيرة من HTML قبل عرضه في WebView:
+ * - يزيل وسوم <script> ومحتواها
+ * - يزيل وسوم <iframe>, <object>, <embed>, <applet>, <form>, <input>, <button>, <link>, <meta>, <base>
+ * - يزيل سمات event handler على* مثل onclick, onerror, onload, onmouseover...
+ * - يزيل روابط javascript:, data:, vbscript: في سمة href/src
+ */
+fun sanitizeHtml(html: String): String {
+    var cleaned = html
+
+    // إزالة وسوم <script>...تاغ</script> بالكامل
+    cleaned = cleaned.replace(Regex("(?i)<script[^>]*>.*?</script>", RegexOption.DOT_PERIODS_TO_MATCH_NEW_LINE), "")
+
+    // إزالة وسوم خطيرة بالكامل
+    cleaned = cleaned.replace(Regex("(?i)</?(iframe|object|embed|applet|form|input|button|link|meta|base)[^>]*>", RegexOption.DOT_PERIODS_TO_MATCH_NEW_LINE), "")
+
+    // إزالة سمات event handler على* مثل onclick, onerror, onload, onmouseover...
+    cleaned = cleaned.replace(Regex("(?i)\\s+on[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)"), "")
+
+    // إزالة روابط javascript:, data:, vbscript: في سمة href/src
+    cleaned = cleaned.replace(Regex("(?i)\\s+(href|src)\\s*=\\s*\"(javascript|data|vbscript):[^\"]*\""), "")
+    cleaned = cleaned.replace(Regex("(?i)\\s+(href|src)\\s*=\\s*'(javascript|data|vbscript):[^']*'"), "")
+    cleaned = cleaned.replace(Regex("(?i)\\s+(href|src)\\s*=\\s*(javascript|data|vbscript):[^\\s>]+"), "")
+
+    return cleaned
 }

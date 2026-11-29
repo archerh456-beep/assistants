@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,10 +84,11 @@ fun ExportSheet(
                 ExportFormat.HTML,
                 ExportFormat.PNG,
                 ExportFormat.PPTX,
+                ExportFormat.PDF,
             )
             ProjectCategory.PRESENTATION -> listOf(
                 ExportFormat.PPTX,
-                ExportFormat.PPT,
+                ExportFormat.PDF,
                 ExportFormat.HTML,
             )
             ProjectCategory.POSTER, ProjectCategory.AD -> listOf(
@@ -94,6 +96,7 @@ fun ExportSheet(
                 ExportFormat.JPG,
                 ExportFormat.HTML,
                 ExportFormat.PPTX,
+                ExportFormat.PDF,
             )
         }
     }
@@ -150,7 +153,7 @@ private fun ExportFormatRow(
     val (icon: ImageVector, tint: Color, subtitle: String) = when (format) {
         ExportFormat.HTML -> Triple(Icons.Rounded.Code, CyanElectric, "صفحة ويب مستقلة HTML5 + CSS3")
         ExportFormat.PPTX -> Triple(Icons.Rounded.Slideshow, GoldAmber, "ملف PowerPoint حديث (OpenXML .pptx)")
-        ExportFormat.PPT -> Triple(Icons.Rounded.Slideshow, CoralVibrant, "ملف PowerPoint متوافق (.ppt)")
+        ExportFormat.PDF -> Triple(Icons.Rounded.PictureAsPdf, EmeraldMint, "ملف PDF قابل للطباعة والمشاركة")
         ExportFormat.PNG -> Triple(Icons.Rounded.Image, EmeraldMint, "صورة فائقة الوضوح بدون ضغط")
         ExportFormat.JPG -> Triple(Icons.Rounded.Image, CyanElectric, "صورة مضغوطة سريعة المشاركة")
     }

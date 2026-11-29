@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.MediaStore
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +60,9 @@ import com.example.ui.theme.CyanElectric
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.viewmodel.EditorViewModel
 import com.example.ui.viewmodel.UiState
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.result.ActivityResultCallback
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +83,16 @@ fun EditorScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // اختيار صورة من المعرض وإضافتها كعنصر في التصميم
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && activeProject != null) {
+            viewModel.addGalleryImage(uri)
+            selectedImageUri = null
+        }
+    }
 
     BackHandler {
         onNavigateBack()
@@ -176,6 +193,16 @@ fun EditorScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text("تصدير", style = MaterialTheme.typography.labelMedium)
+                        }
+                        IconButton(
+                            onClick = { pickImageLauncher.launch(MediaStore.Images.Media.EXTERNAL_CONTENT_URI) },
+                            modifier = Modifier.testTag("editor_pick_image_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Image,
+                                contentDescription = "اختيار صورة من المعرض",
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 },

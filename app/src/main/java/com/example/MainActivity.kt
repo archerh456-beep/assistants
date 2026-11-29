@@ -23,6 +23,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.local.LocalProjectRepository
 import com.example.data.repository.DesignProjectRepository
 import com.example.ui.auth.AuthScreen
 import com.example.ui.screens.EditorScreen
@@ -32,12 +33,12 @@ import com.example.ui.viewmodel.EditorViewModel
 import com.example.ui.viewmodel.StudioViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_EDITOR = "editor/{projectId}"
+private const val GUEST_USER_ID = "guest_local_user"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,12 +56,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
-    // Keep Compose in sync with Firebase for sign-in, account creation, auto sign-in and sign-out.
     var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
+    var guestMode by remember { mutableStateOf(false) }
+    var guestUserId by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(auth) {
         val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+            if (!guestMode) {
+                currentUser = firebaseAuth.currentUser
+            }
         }
         auth.addAuthStateListener(authStateListener)
         onDispose {
@@ -69,19 +73,25 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
     }
 
     val user = currentUser
-    if (user == null) {
+    val effectiveUserId = if (guestMode) guestUserId else (user?.uid ?: null)
+
+    if (effectiveUserId == null) {
         AuthScreen(
             onAuthSuccess = {
-                // Update immediately after the credential task succeeds; the listener remains
-                // responsible for subsequent auth changes, including sign-out and token refresh.
                 currentUser = auth.currentUser
+                guestMode = false
+            },
+            onGuestMode = {
+                guestMode = true
+                guestUserId = GUEST_USER_ID
             },
         )
     } else {
-        key(user.uid) {
+        key(effectiveUserId) {
             AuthenticatedAppContent(
-                currentUserId = user.uid,
-                userEmail = user.email,
+                currentUserId = effectiveUserId,
+                userEmail = if (guestMode) null else user?.email,
+                isGuest = guestMode,
             )
         }
     }
@@ -91,17 +101,22 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
 private fun AuthenticatedAppContent(
     currentUserId: String,
     userEmail: String?,
+    isGuest: Boolean = false,
 ) {
     val navController = rememberNavController()
+
+    val app = checkNotNull(this[APPLICATION_KEY])
+    val dbId = app.getString(com.example.R.string.firestore_database_id)
+
+    val remoteDb = if (!isGuest) FirebaseFirestore.getInstance(dbId) else null
+    val remoteRepository = if (!isGuest) DesignProjectRepository(remoteDb) else null
+    val localRepository = LocalProjectRepository(app.applicationContext, remoteRepository)
 
     val studioViewModel: StudioViewModel = viewModel(
         key = "studio_$currentUserId",
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val dbId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(dbId)
-                StudioViewModel(DesignProjectRepository(db), currentUserId)
+                StudioViewModel(localRepository, currentUserId, isGuest, remoteRepository)
             }
         },
     )
@@ -114,6 +129,7 @@ private fun AuthenticatedAppContent(
             HomeScreen(
                 viewModel = studioViewModel,
                 userEmail = userEmail,
+                isGuest = isGuest,
                 onOpenProject = { projectId ->
                     navController.navigate("editor/$projectId")
                 },
@@ -129,10 +145,7 @@ private fun AuthenticatedAppContent(
                 key = "editor_${currentUserId}_$projectId",
                 factory = viewModelFactory {
                     initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val dbId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(dbId)
-                        EditorViewModel(DesignProjectRepository(db), currentUserId, projectId)
+                        EditorViewModel(localRepository, currentUserId, projectId, isGuest, remoteRepository)
                     }
                 },
             )
