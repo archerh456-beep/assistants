@@ -6,8 +6,7 @@ import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.DesignProject
 import com.example.data.repository.DesignProjectRepository
 import com.google.firebase.Timestamp
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -32,7 +31,7 @@ class LocalProjectRepository(
     private val dao = db.localProjectDao()
 
     private val currentUserId: String?
-        get() = Firebase.auth.currentUser?.uid
+        get() = FirebaseAuth.getInstance().currentUser?.uid
 
     fun observeLocalProjects(userId: String): Flow<List<DesignProject>> = dao.getAllProjects(userId)
         .map { entities ->

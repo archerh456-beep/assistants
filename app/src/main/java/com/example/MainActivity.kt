@@ -32,9 +32,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.DesignStudioTheme
 import com.example.ui.viewmodel.EditorViewModel
 import com.example.ui.viewmodel.StudioViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 private const val ROUTE_HOME = "home"
@@ -57,7 +55,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+fun AppNavigation(auth: FirebaseAuth = FirebaseAuth.getInstance()) {
     var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
     var guestMode by remember { mutableStateOf(false) }
     var guestUserId by remember { mutableStateOf<String?>(null) }

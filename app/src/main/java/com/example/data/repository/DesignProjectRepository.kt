@@ -5,9 +5,8 @@ import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.DesignProject
-import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.auth
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -30,7 +29,7 @@ class DesignProjectRepository(
         )
     )
 
-    private val auth = Firebase.auth
+    private val auth = FirebaseAuth.getInstance()
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
