@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import com.example.data.local.LocalProjectRepository
 import com.example.data.repository.DesignProjectRepository
 import com.example.ui.auth.AuthScreen
+import com.example.ui.screens.BuildModeScreen
 import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.DesignStudioTheme
@@ -38,6 +39,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 private const val ROUTE_HOME = "home"
 private const val ROUTE_EDITOR = "editor/{projectId}"
+private const val ROUTE_BUILD_MODE = "build-mode/{projectId}"
 private const val GUEST_USER_ID = "guest_local_user"
 
 class MainActivity : ComponentActivity() {
@@ -152,6 +154,29 @@ private fun AuthenticatedAppContent(
             EditorScreen(
                 viewModel = editorViewModel,
                 onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = ROUTE_BUILD_MODE,
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            val buildViewModel: EditorViewModel = viewModel(
+                key = "build_${currentUserId}_$projectId",
+                factory = viewModelFactory {
+                    initializer {
+                        EditorViewModel(localRepository, currentUserId, projectId, isGuest, remoteRepository)
+                    }
+                },
+            )
+            BuildModeScreen(
+                viewModel = buildViewModel,
+                project = null,
+                onNavigateBack = { navController.popBackStack() },
+                onProjectReady = { project ->
+                    navController.popBackStack()
+                },
             )
         }
     }
