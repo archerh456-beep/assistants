@@ -1,7 +1,7 @@
 package com.example.export
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.model.CanvasElementData
 import com.example.data.model.DesignProject
 import com.example.data.model.ProjectCategory
@@ -9,16 +9,16 @@ import com.example.data.model.SlideData
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import androidx.test.ext.junit.runners.AndroidJUnit4
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
-class PdfExportTest {
+@RunWith(AndroidJUnit4::class)
+class PdfExportInstrumentedTest {
+
+    private val context: Context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
     fun posterPdf_containsValidPdfDocumentHeader() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val project = DesignProject(
             title = "بوستر PDF",
             category = ProjectCategory.POSTER.firestoreValue,
@@ -35,13 +35,15 @@ class PdfExportTest {
 
         val bytes = DesignExportEngine.buildPdfDocumentBytes(context, project)
 
-        assertTrue(bytes.size > 500)
-        assertTrue(String(bytes.copyOfRange(0, 5), Charsets.US_ASCII).startsWith("%PDF-"))
+        assertTrue("PDF must contain a valid header", bytes.size > 500)
+        assertTrue(
+            "PDF header must start with %PDF-",
+            String(bytes.copyOfRange(0, 5), Charsets.US_ASCII).startsWith("%PDF-")
+        )
     }
 
     @Test
     fun presentationPdf_containsValidPdfDocumentHeader() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val project = DesignProject(
             title = "عرض PDF",
             category = ProjectCategory.PRESENTATION.firestoreValue,
@@ -53,7 +55,10 @@ class PdfExportTest {
 
         val bytes = DesignExportEngine.buildPdfDocumentBytes(context, project)
 
-        assertTrue(bytes.size > 500)
-        assertTrue(String(bytes.copyOfRange(0, 5), Charsets.US_ASCII).startsWith("%PDF-"))
+        assertTrue("PDF must contain a valid header", bytes.size > 500)
+        assertTrue(
+            "PDF header must start with %PDF-",
+            String(bytes.copyOfRange(0, 5), Charsets.US_ASCII).startsWith("%PDF-")
+        )
     }
 }
