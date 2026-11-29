@@ -917,10 +917,10 @@ fun sanitizeHtml(html: String): String {
     var cleaned = html
 
     // إزالة وسوم <script>...تاغ</script> بالكامل
-    cleaned = cleaned.replace(Regex("(?i)<script[^>]*>.*?</script>", RegexOption.DOT_PERIODS_TO_MATCH_NEW_LINE), "")
+    cleaned = cleaned.replace(Regex("(?i)<script[^>]*>.*?</script>", RegexOption.DOT_MATCHES_ALL), "")
 
     // إزالة وسوم خطيرة بالكامل
-    cleaned = cleaned.replace(Regex("(?i)</?(iframe|object|embed|applet|form|input|button|link|meta|base)[^>]*>", RegexOption.DOT_PERIODS_TO_MATCH_NEW_LINE), "")
+    cleaned = cleaned.replace(Regex("(?i)</?(iframe|object|embed|applet|form|input|button|link|meta|base)[^>]*>", RegexOption.DOT_MATCHES_ALL), "")
 
     // إزالة سمات event handler على* مثل onclick, onerror, onload, onmouseover...
     cleaned = cleaned.replace(Regex("(?i)\\s+on[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)"), "")

@@ -457,7 +457,7 @@ $extraElementsXml
         val arabicTypeface = ResourcesCompat.getFont(context, R.font.cairo) ?: Typeface.DEFAULT
 
         project.elements.forEach { el ->
-            drawElementOnCanvasForPdf(canvas, pageWidth, pageHeight, el, arabicTypeface)
+            drawElementOnCanvasForPdf(context, canvas, pageWidth, pageHeight, el, arabicTypeface)
         }
 
         if (project.categoryEnum == ProjectCategory.PRESENTATION && project.slides.isNotEmpty()) {
@@ -467,10 +467,10 @@ $extraElementsXml
                     val newPage = document.startPage(newPageInfo)
                     val newCanvas = newPage.canvas
                     newCanvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
-                    drawSlideOnCanvas(newCanvas, pageWidth, pageHeight, slide, arabicTypeface)
+                    drawSlideOnCanvas(context, newCanvas, pageWidth, pageHeight, slide, arabicTypeface)
                     document.finishPage(newPage)
                 } else {
-                    drawSlideOnCanvas(canvas, pageWidth, pageHeight, slide, arabicTypeface)
+                    drawSlideOnCanvas(context, canvas, pageWidth, pageHeight, slide, arabicTypeface)
                 }
             }
         }
@@ -482,11 +482,12 @@ $extraElementsXml
     }
 
     private fun drawSlideOnCanvas(
+        context: Context,
         canvas: Canvas,
         canvasWidth: Int,
         canvasHeight: Int,
         slide: SlideData,
-        typeface: Typeface,
+        baseTypeface: Typeface,
     ) {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.bgHex, Color.parseColor("#131624"))
@@ -503,7 +504,7 @@ $extraElementsXml
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.accentHex, Color.parseColor("#22D3EE"))
             textSize = 48f
-            typeface = Typeface.create(typeface, Typeface.BOLD)
+            this.typeface = Typeface.create(baseTypeface, Typeface.BOLD)
         }
         canvas.drawText(slide.title, 762000f, 1100000f, titlePaint)
 
@@ -511,7 +512,7 @@ $extraElementsXml
         val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseColorSafe(slide.textColorHex, Color.parseColor("#F8FAFC"))
             textSize = 28f
-            typeface = Typeface.create(typeface, Typeface.NORMAL)
+            this.typeface = Typeface.create(baseTypeface, Typeface.NORMAL)
         }
         canvas.drawText(slide.subtitle, 762000f, 1450000f, subPaint)
 
@@ -532,11 +533,12 @@ $extraElementsXml
 
         // العناصر
         slide.elements.forEach { el ->
-            drawElementOnCanvasForPdf(canvas, canvasWidth, canvasHeight, el, typeface)
+            drawElementOnCanvasForPdf(context, canvas, canvasWidth, canvasHeight, el, baseTypeface)
         }
     }
 
     private fun drawElementOnCanvasForPdf(
+        context: Context,
         canvas: Canvas,
         canvasWidth: Int,
         canvasHeight: Int,

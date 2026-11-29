@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
@@ -123,7 +124,7 @@ class EditorViewModel(
         _projectState.value = UiState.Success(transform(current))
         _hasUnsavedChanges.value = true
         _syncStatus.value = "يتم الحفظ..."
-        repository.markProjectDirty(projectId, currentUserId)
+        viewModelScope.launch { repository.markProjectDirty(projectId, currentUserId) }
     }
 
     fun undo() {

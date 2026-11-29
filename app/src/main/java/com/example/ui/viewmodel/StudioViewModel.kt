@@ -260,9 +260,14 @@ class StudioViewModel(
     fun deleteProject(projectId: String) {
         viewModelScope.launch {
             repository.deleteProjectLocally(projectId, currentUserId)
-            remoteRepository?.deleteProject(projectId)
-                .onSuccess { _actionMessage.value = "تم حذف المشروع" }
-                .onFailure { _actionMessage.value = it.localizedMessage ?: "تعذر الحذف" }
+            val remote = remoteRepository
+            if (remote != null) {
+                remote.deleteProject(projectId)
+                    .onSuccess { _actionMessage.value = "تم حذف المشروع" }
+                    .onFailure { _actionMessage.value = it.localizedMessage ?: "تعذر الحذف" }
+            } else {
+                _actionMessage.value = "تم حذف المشروع محلياً"
+            }
         }
     }
 

@@ -3,7 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.provider.MediaStore
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,9 +60,7 @@ import com.example.ui.theme.CyanElectric
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.viewmodel.EditorViewModel
 import com.example.ui.viewmodel.UiState
-import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.result.ActivityResultCallback
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,13 +82,14 @@ fun EditorScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    val activeProject = (projectState as? UiState.Success)?.data
+
     // اختيار صورة من المعرض وإضافتها كعنصر في التصميم
     val pickImageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
+        contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null && activeProject != null) {
             viewModel.addGalleryImage(uri)
-            selectedImageUri = null
         }
     }
 
@@ -105,8 +104,6 @@ fun EditorScreen(
             viewModel.clearStatusBanner()
         }
     }
-
-    val activeProject = (projectState as? UiState.Success)?.data
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -195,7 +192,7 @@ fun EditorScreen(
                             Text("تصدير", style = MaterialTheme.typography.labelMedium)
                         }
                         IconButton(
-                            onClick = { pickImageLauncher.launch(MediaStore.Images.Media.EXTERNAL_CONTENT_URI) },
+                            onClick = { pickImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             modifier = Modifier.testTag("editor_pick_image_button"),
                         ) {
                             Icon(

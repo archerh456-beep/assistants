@@ -1,13 +1,9 @@
 package com.example.ai
 
 import android.content.Context
-import com.google.firebase.ai.FirebaseAI
-import com.google.firebase.ai.FirebaseAI.GenerationConfig.Builder
-import com.google.firebase.ai.FirebaseAI.GenerationConfig.Companion.responseMimeType
-import com.google.firebase.ai.FirebaseAI.GenerationConfig.Companion.temperature
-import com.google.firebase.ai.FirebaseAI.GenerationConfig.Companion.topP
-import com.google.firebase.ai.FirebaseAI.GenerationConfig.Companion.maxOutputTokens
-import kotlinx.coroutines.CoroutineScope
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeBackend
+import com.google.firebase.ai.ai
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,19 +34,14 @@ data class AiElement(
 
 class AiDesignService(private val context: Context) {
 
-    private val firebaseAI by lazy {
-        FirebaseAI.getInstance()
-    }
-
     private val generativeModel by lazy {
-        firebaseAI.generativeModel {
-            modelName = "gemini-2.0-flash-exp"
-        }
+        Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel("gemini-4-hydrogen")
     }
 
     suspend fun generateDesign(request: AiDesignRequest): AiDesignResult = withContext(Dispatchers.IO) {
         val prompt = buildDesignPrompt(request)
-        val response = generativeModel.generateContent(prompt).await()
+        val response = generativeModel.generateContent(prompt)
         val text = response.text ?: ""
         parseAiResponse(text, request)
     }

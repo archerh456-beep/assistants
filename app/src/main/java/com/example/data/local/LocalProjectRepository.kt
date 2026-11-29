@@ -6,6 +6,7 @@ import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.DesignProject
 import com.example.data.repository.DesignProjectRepository
 import com.google.firebase.Timestamp
+import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -31,7 +32,7 @@ class LocalProjectRepository(
     private val dao = db.localProjectDao()
 
     private val currentUserId: String?
-        get() = auth.currentUser?.uid
+        get() = Firebase.auth.currentUser?.uid
 
     fun observeLocalProjects(userId: String): Flow<List<DesignProject>> = dao.getAllProjects(userId)
         .map { entities ->
@@ -85,50 +86,43 @@ class LocalProjectRepository(
     /**
      * حفظ项目 في كلا stockage المحلي والبعيد (إذا كان المستخدم مسجلاً الدخول)
      */
-    suspend fun saveProject(project: DesignProject, userId: String): com.example.data.repository.Result<Unit> {
-        // حفظ محلي دائماً
+    suspend fun saveProject(project: DesignProject, userId: String): Result<Unit> {
         try {
             saveProjectLocally(project, userId)
-        } catch (e: Exception) {
-            return com.example.data.repository.Result.failure(e)
+        } catch (error: Exception) {
+            return Result.failure(error)
         }
 
-        // إذا كان هناك مستخدم مسجل، احفظ في Firestore أيضاً
-        if (remoteRepository != null && auth.currentUser != null) {
+        if (remoteRepository != null && Firebase.auth.currentUser != null) {
             val result = remoteRepository.updateProject(project)
-            if (result is com.example.data.repository.Result.Success) {
-                markProjectSynced(project.id, userId)
-            }
-            return result.map { Unit }
+            result.onSuccess { markProjectSynced(project.id, userId) }
+            return result
         }
 
-        // وضع ضيف - الحفظ محلي فقط
         markProjectSynced(project.id, userId)
-        return com.example.data.repository.Result.success(Unit)
+        return Result.success(Unit)
     }
 
-    suspend fun createProject(project: DesignProject, userId: String): com.example.data.repository.Result<String> {
+    suspend fun createProject(project: DesignProject, userId: String): Result<String> {
         val uid = currentUserId ?: userId
-
-        // إنشاء محلياً
-        val localProject = project.copy(userId = uid, id = java.util.UUID.randomUUID().toString())
+        val localProject = project.copy(
+            userId = uid,
+            id = java.util.UUID.randomUUID().toString(),
+        )
         try {
             saveProjectLocally(localProject, uid)
-        } catch (e: Exception) {
-            return com.example.data.repository.Result.failure(e)
+        } catch (error: Exception) {
+            return Result.failure(error)
         }
 
-        // إذا كان هناك مستخدم مسجل، أنشئ في Firestore أيضاً
-        if (remoteRepository != null && auth.currentUser != null) {
+        if (remoteRepository != null && Firebase.auth.currentUser != null) {
             val result = remoteRepository.createProject(localProject)
-            if (result is com.example.data.repository.Result.Success) {
-                markProjectSynced(localProject.id, uid)
-            }
-            return result.map { it }
+            result.onSuccess { markProjectSynced(localProject.id, uid) }
+            return result
         }
 
         markProjectSynced(localProject.id, uid)
-        return com.example.data.repository.Result.success(localProject.id)
+        return Result.success(localProject.id)
     }
 
     fun observeSyncStatus(): Flow<SyncStatus> = flow {

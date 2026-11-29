@@ -13,8 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -107,12 +107,15 @@ private fun AuthenticatedAppContent(
 ) {
     val navController = rememberNavController()
 
-    val app = checkNotNull(this[APPLICATION_KEY])
-    val dbId = app.getString(com.example.R.string.firestore_database_id)
+    val appContext = LocalContext.current.applicationContext
+    val dbId = appContext.getString(com.example.R.string.firestore_database_id)
 
-    val remoteDb = if (!isGuest) FirebaseFirestore.getInstance(dbId) else null
-    val remoteRepository = if (!isGuest) DesignProjectRepository(remoteDb) else null
-    val localRepository = LocalProjectRepository(app.applicationContext, remoteRepository)
+    val remoteRepository = if (isGuest) {
+        null
+    } else {
+        DesignProjectRepository(FirebaseFirestore.getInstance(dbId))
+    }
+    val localRepository = LocalProjectRepository(appContext, remoteRepository)
 
     val studioViewModel: StudioViewModel = viewModel(
         key = "studio_$currentUserId",
